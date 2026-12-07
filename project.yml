@@ -1,8 +1,8 @@
 # Read nightly by leftbrain847/index. /new-project fills this in; edit any time.
-theme: ""             # one of the index's config.themes
-tags: []              # from the index's config.tags; new tags lowercase_with_underscores
-what: ""              # one line on what this is
-next: ""              # the next step
-active: false         # true pulls this repo's tasks into J's queue
-public: false         # informational; each sprint day's snapshot decides publishing
+theme: "data"   # one of the index's config.themes
+tags: [sql, bi, power_bi, dax, healthcare, learning]
+what: "SQL and Microsoft stack job simulator: a week of tickets on a messy hospital warehouse, graded by result and readability"
+next: "Engine to config (generator + tickets as data), then retail + fulfillment as the first config file; RLS and Activator alerts"
+active: true
+public: true          # informational; each sprint day's snapshot decides publishing
 settings_done: false  # J sets the repo settings listed in CLAUDE.md, then this flips to true
