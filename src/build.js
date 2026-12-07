@@ -18,7 +18,7 @@ async function gradeKeys() {
   for (const [id, tiers] of Object.entries(MS_KEY)) {
     const q = MS.QUESTIONS.find(x => x.id === id); key[id] = {};
     for (const [tier, sql] of Object.entries(tiers)) {
-      const r = q.type === "config" ? MS.gradeConfig(sql) : q.type === "view" ? MS.gradeView(db, q, sql) : q.type === "dax" ? MS.gradeDax(db, sql) : MS.gradeReport(JSON.parse(sql));
+      const r = tier === "alert" ? MS.gradeAlert(db, sql) : q.type === "config" ? MS.gradeConfig(sql) : q.type === "view" ? MS.gradeView(db, q, sql) : q.type === "dax" ? MS.gradeDax(db, sql) : MS.gradeReport(JSON.parse(sql));
       key[id][tier] = { sql, pass: r.ok, score: r.ok ? r.rd.score : null };
     }
     MS.ensureViews(db, {});

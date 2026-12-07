@@ -56,3 +56,19 @@ test("T-SQL translates and runs", () => {
   const tsql = tue.ref.replace("(strftime('%s', depart_ts) - strftime('%s', arrival_ts)) / 60.0", "DATEDIFF(MINUTE, arrival_ts, depart_ts)");
   assert.ok(SIM.checkCorrect(db.exec(TSQL.translate(tsql).sql).pop(), exp.tue).ok);
 });
+
+test("row-level security limits every visual and survives REMOVEFILTERS", () => {
+  const r = MS.evalMeasures(db, MS.REF_MEASURES, ["ED Visits"], "facility_code", "q3_2026", "hrmc_director");
+  assert.deepEqual(r.values, [["HRMC", 3386]]);
+  const t = MS.evalMeasures(db, MS.REF_MEASURES + "\nAll = CALCULATE([ED Visits], REMOVEFILTERS(dim_facility))", ["All"], "none", "q3_2026", "bayv_director");
+  assert.deepEqual(t.values, [[1451]]);
+});
+
+test("Activator alert: rules gate it, then it fires only where LWBS crosses the threshold", () => {
+  assert.equal(MS.gradeAlert(db, MS.ALERT_START).ok, false);
+  const a = MS.gradeAlert(db, MS.ALERT_PERFECT);
+  assert.ok(a.ok);
+  assert.deepEqual(a.fired.filter(f => f.fired).map(f => f.object), ["HRMC"]);
+  const noCooldown = JSON.parse(MS.ALERT_PERFECT); noCooldown.cooldown_hours = 0;
+  assert.match(MS.gradeAlert(db, JSON.stringify(noCooldown)).why, /cooldown/);
+});

@@ -112,7 +112,7 @@ var SIM = (function () {
       Object.keys(f.codes).forEach(function (std) { dispKey[f.id][std] = dk; ins("dim_disposition", [dk++, f.codes[std], sys[f.id], std]); });
     });
 
-    var r2 = rng(COMPANY.seed + 7), prov = {}, pk = 1, npi = 1234500000;
+    var r2 = rng(COMPANY.seed + 7), prov = {}, pk = 1, npi = 9234500000;   // real NPIs start with 1 or 2, so 9 can never collide with a registered provider
     var FIRST = ["Alicia", "Ben", "Chidi", "Dana", "Elena", "Farid", "Grace", "Hector", "Ines", "Jamal", "Keiko", "Luis", "Maya", "Nate", "Olu", "Pilar", "Quinn", "Rosa", "Sam", "Tara", "Umar", "Vera", "Wes", "Yara"];
     var LAST = ["Abara", "Brandt", "Castillo", "Dunn", "Ekwueme", "Ferris", "Gupta", "Hale", "Ito", "Jensen", "Kowalski", "Lindqvist", "Moreno", "Nakamura", "Osei", "Park", "Quint", "Rahman", "Santos", "Tran", "Usman", "Vance", "Walsh", "Young"];
     var nameI = 0;

@@ -80,7 +80,7 @@ aside h2{font-size:18px;margin:0 0 8px}
 .season{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.season b{font-size:28px;font-variant-numeric:tabular-nums}
 footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,12px) 40px;color:var(--mute);font-size:13px}
 footer a{color:var(--teal)}
-.keyrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 10px 10px}
+.keyrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px;padding:0 10px 10px}
 .keyrow button{min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;line-height:1.2;padding:4px}
 .keyrow button small{display:block;font-weight:400;color:var(--mute);font-size:12px}
 .keyrow .k-wrong{border-color:var(--red)}.keyrow .k-perfect{border-color:var(--ok)}
@@ -476,29 +476,45 @@ function showVerdict(id, rd, read, got, best) {
 function safe(fn) { try { return fn(); } catch (e) { return `<p class="verr">${esc(e.message)}</p>`; } }
 const VISUALS = { card: "Card", bar: "Bar chart", table: "Table" };
 const GROUP_LABELS = { none: "No grouping", facility_code: "By facility_code", month_name: "By month_name" };
+function submitAlert() {
+  const q = byId.ms_fri, text = $("alerttext").value;
+  state.alertText = text; save();
+  const r = MS.gradeAlert(db, text, msMeasures());
+  finish(q, r, text);
+  if (r.ok) {
+    const fired = r.fired.filter(f => f.fired);
+    $("out").insertAdjacentHTML("afterbegin", `<div class="memo" style="margin:0 0 12px"><b>Alert run against Q3</b><br>${r.fired.map(f => `${esc(f.object)}: ${esc(MS.fmt("LWBS Rate", f.value))} ${f.fired ? "\u2192 fired" : "\u2014 quiet"}`).join("<br>")}<br>${fired.length ? esc(fired.map(f => f.object).join(", ")) + " would page ED leadership." : "Nothing fired this quarter."}</div>`);
+  }
+}
 function measureNames() { try { return DAX.parseMeasures(msMeasures()).map(d => d.name); } catch (e) { return MS.REQUIRED_MEASURES; } }
 let builderKeyOpen = false;
 function renderBuilder(host, rep, graded) {
   const names = measureNames(), opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
   host.innerHTML = `<div class="bwrap"><div class="bctl">
     <div class="brow"><label for="pf-${graded}">Page filter</label><select id="pf-${graded}" data-b="filter">${opt(Object.fromEntries(Object.entries(MS.PAGE_FILTERS).map(([k, v]) => [k, v.label])), rep.filter)}</select>
-      <span style="color:var(--mute);font-size:13px">${state.solved.ms_thu ? "Using your measures" : "Using the reference measures until you pass Thursday"}</span></div>
+      <label for="vr-${graded}">View as</label><select id="vr-${graded}" data-b="role">${opt(Object.fromEntries(Object.entries(MS.ROLES).map(([k, v]) => [k, v.label])), rep.role || "everyone")}</select>
+      <span style="color:var(--mute);font-size:13px">${state.solved.ms_thu ? "Using your measures" : "Using the reference measures until you pass Thursday"}${rep.role && rep.role !== "everyone" ? " · row-level security on" : ""}</span></div>
     ${rep.tiles.map((tl, i) => `<div class="tile" data-tile="${i}">
       <div class="brow"><select data-b="visual" aria-label="Visual type">${opt(VISUALS, tl.visual)}</select><select data-b="group" aria-label="Group by">${opt(GROUP_LABELS, tl.group)}</select><button class="act" data-b="remove" style="margin-left:auto;min-width:44px;padding:0 12px" aria-label="Remove tile">×</button></div>
       <div class="ms">${names.map(n => `<label><input type="checkbox" data-b="measure" value="${esc(n)}"${tl.measures.includes(n) ? " checked" : ""}>${esc(n)}</label>`).join("")}</div>
     </div>`).join("")}
     <div class="brow"><button class="act" data-b="add">Add tile</button>${graded ? `<button class="act primary" data-b="submit">Submit page</button><button class="act" data-b="key" aria-expanded="${!!builderKeyOpen}">Answer key</button>` : ""}</div>
     ${graded ? `<div class="keyrow" id="bkeyrow" style="padding:0"${builderKeyOpen ? "" : " hidden"}></div>` : ""}
+  ${graded ? `<div class="tile" style="margin-top:4px"><b>Or automate it: Activator alert</b>
+      <textarea id="alerttext" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Activator alert JSON" style="min-height:220px;border-radius:8px">${esc(state.alertText ?? MS.ALERT_START)}</textarea>
+      <div class="brow"><button class="act primary" data-b="alert">Submit alert</button></div></div>` : ""}
   </div>
-  <div class="dash">${rep.tiles.map(tl => renderViz(tl, rep.filter)).join("") || `<p style="color:var(--mute);margin:0">Add a tile to start the page.</p>`}</div></div>`;
+  <div class="dash">${rep.tiles.map(tl => renderViz(tl, rep.filter, rep.role)).join("") || `<p style="color:var(--mute);margin:0">Add a tile to start the page.</p>`}</div></div>`;
   if (graded && builderKeyOpen) renderKey($("bkeyrow"));
   host.onchange = host.onclick = e => {
     const el = e.target.closest("[data-b]"); if (!el) return;
     const b = el.dataset.b, tile = el.closest("[data-tile]"), tl = tile ? rep.tiles[+tile.dataset.tile] : null;
-    if (e.type === "click" && !["add", "remove", "submit", "key"].includes(b)) return;
-    if (e.type === "change" && ["add", "remove", "submit", "key"].includes(b)) return;
+    if (e.type === "click" && !["add", "remove", "submit", "key", "alert"].includes(b)) return;
+    if (e.type === "change" && ["add", "remove", "submit", "key", "alert"].includes(b)) return;
+    if (b === "alert") return submitAlert();
     if (b === "key") { builderKeyOpen = !builderKeyOpen; return renderBuilder(host, rep, graded); }
     if (b === "filter") rep.filter = el.value;
+    else if (b === "role") rep.role = el.value;
     else if (b === "visual") tl.visual = el.value;
     else if (b === "group") tl.group = el.value;
     else if (b === "measure") tl.measures = [...tile.querySelectorAll("[data-b=measure]:checked")].map(x => x.value);
@@ -508,11 +524,11 @@ function renderBuilder(host, rep, graded) {
     save(); renderBuilder(host, rep, graded);
   };
 }
-function renderViz(tl, filter) {
+function renderViz(tl, filter, role) {
   if (!tl.measures.length) return `<div class="viz"><h3>${VISUALS[tl.visual]}</h3><p style="margin:0;color:var(--mute)">Pick a measure.</p></div>`;
   return safe(() => {
     const group = tl.visual === "card" ? "none" : (tl.group === "none" && tl.visual === "bar" ? "facility_code" : tl.group);
-    const res = MS.evalMeasures(db, msMeasures(), tl.measures, group, filter), lab = MS.PAGE_FILTERS[filter].label;
+    const res = MS.evalMeasures(db, msMeasures(), tl.measures, group, filter, role), lab = MS.PAGE_FILTERS[filter].label + (role && role !== "everyone" ? " · as " + MS.ROLES[role].label : "");
     const g = group !== "none";
     if (tl.visual === "card") return `<div class="viz"><h3>${esc(tl.measures[0])} · ${esc(lab)}</h3><div class="big">${esc(MS.fmt(tl.measures[0], res.values[0] ? res.values[0][0] : null))}</div></div>`;
     if (tl.visual === "bar") {
@@ -627,7 +643,7 @@ document.addEventListener("click", e => {
   else if (t.dataset.peek) doRun(`SELECT * FROM ${t.dataset.peek} LIMIT 20`);
   else if (t.dataset.go) { select(t.dataset.go); window.scrollTo({ top: 0, behavior: "smooth" }); }
 });
-const TIERS = [["wrong", "Wrong"], ["weak", "Weak"], ["mid", "Mid"], ["perfect", "Perfect"]];
+const TIERS = [["wrong", "Wrong"], ["weak", "Weak"], ["mid", "Mid"], ["perfect", "Perfect"], ["alert", "Alert"]];
 function renderKey(el = $("keyrow")) {
   const k = UAT_KEY[state.cur] || {};
   el.innerHTML = TIERS.filter(([t]) => k[t]).map(([t, l]) => `<button class="k-${t}" data-key="${t}">${l}<small>${k[t].pass ? "passes \u00b7 " + k[t].score : "should fail"}</small></button>`).join("");
@@ -640,7 +656,8 @@ $("keybtn").onclick = () => {
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-key]"); if (!b) return;
   const entry = UAT_KEY[state.cur][b.dataset.key];
-  if (typeOf(byId[state.cur]) === "report") { state.report = JSON.parse(entry.sql); save(); renderBuilder($("builder"), state.report, true); }
+  if (typeOf(byId[state.cur]) === "report" && b.dataset.key === "alert") { state.alertText = entry.sql; save(); renderBuilder($("builder"), state.report, true); }
+  else if (typeOf(byId[state.cur]) === "report") { state.report = JSON.parse(entry.sql); save(); renderBuilder($("builder"), state.report, true); }
   else { $("sql").value = entry.sql; persist(); suggest(); }
   $("out").innerHTML = `<p style="margin:0;color:var(--mute)">Answer key loaded. Tap Submit to grade it.</p>`;
   $("status").textContent = b.textContent.replace(/(passes|should)/, " \u00b7 $1") ;
