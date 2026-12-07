@@ -1,0 +1,12 @@
+{
+  "name": "onboard",
+  "private": true,
+  "description": "OnBoard: learn a company's warehouse the way the job teaches it. SQL and Microsoft stack tracks, phone first.",
+  "scripts": {
+    "build": "node src/build.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "sql.js": "1.12.0"
+  }
+}

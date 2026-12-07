@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="sprint-public" content="yes">
+<title>2026-12-06 - OnBoard</title>
+<style>
+/* VOICE: clinical, calm, a first week on the job; sober, never cute
+   IDEA: an ED shift handoff board: tickets arrive from real roles, you work them with SQL
+   PICTURE: the ticket + editor itself, top of the page, with a Mon-Fri week strip
+   COLOUR and TYPE: scrub teal dominant, pale chart-paper support, triage red accent; system fonts only
+   LAYOUT: one column on phones; ticket and editor left, schema right above 980px */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f8f8,#0c1417);--panel:light-dark(#ffffff,#132026);--ink:light-dark(#13222a,#e4eef0);--mute:light-dark(#566870,#93a8ae);
+--line:light-dark(#d6e1e3,#24363d);--teal:light-dark(#0c5a66,#4fb3bf);--tealbg:light-dark(#0c5a66,#0e3d45);--soft:light-dark(#e5f0f1,#173038);
+--red:light-dark(#c4203a,#ff6b7d);--ok:light-dark(#0d7a55,#46c99a);--code:light-dark(#f3f6f7,#0f1a1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+.mono,textarea,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+header{background:var(--tealbg);color:#fff;padding:18px max(4vw,16px) 0}
+.org{font-size:13px;opacity:.8;margin:0}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:4px 0 2px;text-wrap:balance}
+.sub{margin:0 0 14px;font-size:15px;opacity:.9}
+.week{display:flex;gap:6px;overflow-x:auto;padding-bottom:0}
+.day{flex:1 0 64px;border:0;border-radius:10px 10px 0 0;padding:10px 6px 12px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:14px;cursor:pointer;min-height:44px;text-align:center}
+.day b{display:block;font-size:16px}.day small{opacity:.8}
+.day[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.day .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35);margin-left:4px;vertical-align:1px}
+.day.done .dot{background:#46c99a}.day[aria-selected=true] .dot{background:var(--line)}.day.done[aria-selected=true] .dot{background:var(--ok)}
+main{max-width:1240px;margin:0 auto;padding:16px max(4vw,12px) 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:980px){main{grid-template-columns:minmax(0,1fr) 340px}aside{grid-column:2;grid-row:1/span 3}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.from{display:flex;gap:12px;align-items:center}
+.avatar{flex:none;width:40px;height:40px;border-radius:50%;background:var(--soft);color:var(--teal);display:grid;place-items:center;font-weight:700}
+.who b{display:block}.who span{color:var(--mute);font-size:14px}
+.ask{font-size:17px;margin:12px 0}
+details{margin-top:8px}summary{cursor:pointer;color:var(--teal);font-weight:600;min-height:32px}
+ul.spec{margin:6px 0 0;padding-left:20px}ul.spec li{margin:3px 0}
+.bench{display:inline-flex;gap:8px;align-items:baseline;flex-wrap:wrap;background:var(--soft);border-radius:8px;padding:6px 10px;font-size:14px;margin-top:10px}
+.bench b{font-size:16px;white-space:nowrap}.bench span{color:var(--mute)}
+.hint{border-left:3px solid var(--teal);padding:4px 10px;margin:8px 0;background:var(--code);border-radius:0 6px 6px 0;font-size:15px}
+.editor{padding:0;overflow:hidden}
+.chips{position:sticky;top:0;z-index:2;display:flex;gap:6px;overflow-x:auto;padding:8px;background:var(--soft);border-bottom:1px solid var(--line);scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:0 12px;min-height:40px;font:14px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}
+.chip.first{background:var(--teal);color:#fff;border-color:var(--teal)}
+.chip.sym{min-width:40px;padding:0 8px}.chip.kind-col{color:var(--teal)}.chip.first.kind-col{color:#fff}
+.chip.reuse{border-style:dashed;color:var(--teal)}
+textarea{display:block;width:100%;min-height:240px;border:0;padding:12px;background:var(--code);color:var(--ink);font-size:16px;line-height:1.5;resize:vertical;outline:none;tab-size:2}
+textarea:focus{box-shadow:inset 0 0 0 2px var(--teal)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;padding:10px;border-top:1px solid var(--line)}
+button.act{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;padding:0 16px;cursor:pointer}
+button.act.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+button:focus-visible,.chip:focus-visible,summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.status{color:var(--mute);font-size:14px;align-self:center;margin-left:auto}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.err{color:var(--red);white-space:pre-wrap;font-size:14px;margin:0}
+.verdict h2{font-size:20px;margin:0 0 6px;line-height:1.2}
+.pass{color:var(--ok)}.fail{color:var(--red)}
+.score{display:flex;align-items:baseline;gap:10px;margin:10px 0}
+.score b{font-size:clamp(36px,8vw,48px);line-height:1;font-variant-numeric:tabular-nums}
+.meter{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:4px 0 10px}.meter i{display:block;height:100%;background:var(--teal)}
+.rules{list-style:none;padding:0;margin:0}.rules li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rules .pts{color:var(--red);font-weight:700;font-variant-numeric:tabular-nums}.rules small{grid-column:2;color:var(--mute)}
+.memo{background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:12px}
+pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-size:13px}
+aside h2{font-size:18px;margin:0 0 8px}
+.tbl{border-top:1px solid var(--line);padding:8px 0}
+.tbl summary{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
+.cols{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.cols button{border:1px solid var(--line);background:var(--code);color:var(--ink);border-radius:6px;font:13px ui-monospace,Menlo,Consolas,monospace;padding:4px 8px;cursor:pointer;min-height:32px}
+.cols button em{color:var(--mute);font-style:normal}
+.peek{font-size:14px;color:var(--teal);background:none;border:0;cursor:pointer;padding:6px 0;font-weight:600}
+.season{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.season b{font-size:28px;font-variant-numeric:tabular-nums}
+footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,12px) 40px;color:var(--mute);font-size:13px}
+footer a{color:var(--teal)}
+.keyrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 10px 10px}
+.keyrow button{min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;line-height:1.2;padding:4px}
+.keyrow button small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.keyrow .k-wrong{border-color:var(--red)}.keyrow .k-perfect{border-color:var(--ok)}
+.kind{display:inline-block;font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.kind.fact{background:var(--teal);color:#fff}.kind.dim,.kind.ref{background:var(--soft);color:var(--teal)}.kind.ref{border:1px dashed var(--teal)}
+.grain{font-size:13px;color:var(--mute);margin:4px 0 0}
+.cols button i{font-style:normal;font-weight:700;color:var(--teal);margin-right:4px;font-size:11px}
+#erd{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+#erd[hidden]{display:none}
+.erdhead{display:flex;align-items:center;gap:8px;padding:10px max(4vw,12px);background:var(--tealbg);color:#fff;padding-top:max(10px,env(safe-area-inset-top))}
+.erdhead h2{margin:0;font-size:18px;flex:1}
+.erdhead button{min-height:40px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;font:inherit;font-weight:600;padding:0 14px;cursor:pointer}
+.erdbody{overflow:auto;flex:1;padding:12px max(4vw,12px) 40px}
+.erdwrap{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.erdwrap svg{display:block}
+.erdwrap.fit svg{width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);margin:0 0 10px}
+.legend b{color:var(--ink)}
+.tcards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.tcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tcard h3{margin:0;font:600 15px ui-monospace,Menlo,Consolas,monospace}
+.tcard p{margin:6px 0 0;font-size:14px}
+.tcard .gotcha{color:var(--red)}
+.tracks{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.track{min-height:36px;border-radius:18px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:600;padding:0 14px;cursor:pointer}
+.track[aria-pressed=true]{background:#fff;color:var(--teal);border-color:#fff}
+.layer{display:inline-block;font-size:12px;font-weight:600;color:var(--teal);background:var(--soft);border-radius:4px;padding:1px 6px;margin-left:6px}
+.bctl{display:grid;gap:10px}
+.brow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.brow label{font-size:14px;color:var(--mute)}
+select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:16px;padding:0 8px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--code)}
+.tile .ms{display:flex;flex-wrap:wrap;gap:6px}
+.tile .ms label{display:inline-flex;align-items:center;gap:4px;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:36px;background:var(--panel);cursor:pointer}
+.tile .brow{flex-wrap:nowrap}.tile select{flex:1 1 0;min-width:0}
+.bwrap{display:grid;gap:12px}
+@media(min-width:1100px){#builder .bwrap{grid-template-columns:minmax(0,380px) minmax(0,1fr)}#builder .dash{margin-top:0;align-content:start}}
+@media(min-width:900px){#wsbody .bwrap{grid-template-columns:minmax(0,380px) minmax(0,1fr)}#wsbody .dash{margin-top:0;align-content:start}}
+@media(min-width:980px){main.wide{grid-template-columns:minmax(0,1fr)}main.wide aside{grid-column:auto;grid-row:auto}}
+.dash{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));margin-top:12px}
+.viz{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.viz.wide{grid-column:1/-1}
+.viz h3{margin:0 0 8px;font-size:14px;color:var(--mute);font-weight:600}
+.viz .big{font-size:clamp(30px,7vw,40px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.bars{display:grid;gap:6px}.bars div{display:grid;grid-template-columns:4.5em 1fr auto;gap:8px;align-items:center;font-size:14px}
+.bars i{display:block;height:14px;border-radius:3px;background:var(--teal)}
+.bars span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.verr{color:var(--red);font-size:14px;margin:0}
+#ws{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+#ws[hidden]{display:none}
+#boot{padding:40px 16px;text-align:center;color:var(--mute)}
+@media(prefers-reduced-motion:no-preference){.meter i{transition:width .6s ease}}
+</style>
+</head>
+<body>
+<header>
+  <p class="org">Day one at Harbor Ridge Health · Analytics &amp; Decision Support</p>
+  <h1>OnBoard</h1>
+  <p class="sub" id="sub">Season 1, Week 1 · Emergency Department · Learn the warehouse the way the job teaches it</p>
+  <div class="tracks" role="group" aria-label="Track"><button class="track" data-track="sql">SQL analyst</button><button class="track" data-track="ms">Microsoft stack</button></div>
+  <nav class="week" id="week" role="tablist" aria-label="Week"></nav>
+</header>
+<div id="boot">Opening the warehouse…</div>
+<main id="app" hidden>
+  <section class="card" id="ticket" aria-live="polite"></section>
+  <section class="card editor">
+    <div class="chips" id="chips" aria-label="Suggestions"></div>
+    <textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Your SQL"></textarea>
+    <div class="chips" id="syms" aria-label="Symbols" style="position:static;border-top:1px solid var(--line);border-bottom:0"></div>
+    <div class="bar">
+      <button class="act" id="run">Run</button>
+      <button class="act primary" id="submit">Submit</button>
+      <button class="act" id="clear">Clear</button>
+      <button class="act" id="keybtn" aria-expanded="false">Answer key</button>
+      <span class="status" id="status"></span>
+    </div>
+    <div class="keyrow" id="keyrow" hidden></div>
+  </section>
+  <section class="card" id="builder" hidden></section>
+  <section class="card" id="out"><p style="margin:0;color:var(--mute)">Results show here. Run as often as you like; only Submit is graded.</p></section>
+  <aside>
+    <div class="card" style="margin-bottom:16px">
+      <div class="season"><span>Season score</span><b id="season">0</b></div>
+      <div class="meter"><i id="seasonbar" style="width:0"></i></div>
+      <small style="color:var(--mute)">Correct answers unlock a readability score out of 100. Rules are fixed and shown with each score.</small>
+    </div>
+    <div class="card" id="semcard" hidden style="margin-bottom:16px">
+      <h2>Semantic model</h2>
+      <button class="act" id="wsbtn" style="width:100%;margin-bottom:8px">Open BI workspace</button>
+      <div id="sem"></div>
+    </div>
+    <div class="card">
+      <h2>Warehouse</h2>
+      <button class="act" id="erdbtn" style="width:100%;margin-bottom:8px">Open ER diagram</button>
+      <div id="schema"></div>
+    </div>
+  </aside>
+</main>
+<div id="erd" hidden role="dialog" aria-modal="true" aria-label="ER diagram">
+  <div class="erdhead"><h2>Warehouse map</h2><button id="erdzoom">Fit to screen</button><button id="erdclose">Close</button></div>
+  <div class="erdbody">
+    <p class="legend"><span><b>PK</b> primary key (surrogate)</span><span><b>FK</b> foreign key</span><span><b>NK</b> natural key from the source system</span><span><b>||</b> one side \u00b7 <b>&lt;</b> crow\u2019s foot, many side</span><span style="color:var(--red)"><b style="color:var(--red)">!</b> has a gotcha</span></p>
+    <div class="erdwrap" id="erdsvg"></div>
+    <div class="tcards" id="erdcards"></div>
+  </div>
+</div>
+<div id="ws" hidden role="dialog" aria-modal="true" aria-label="BI workspace">
+  <div class="erdhead"><h2>BI workspace</h2><button id="wsclose">Close</button></div>
+  <div class="erdbody"><p style="margin:0 0 10px;color:var(--mute)">Build any page from the semantic model. Measures come from your Thursday answer, or the reference model until you pass it.</p><div id="wsbody"></div></div>
+</div>
+<footer>
+  <p>OnBoard · daily build 2026-12-06 · Harbor Ridge Health and its data are fictional and synthetic, generated in your browser. SQLite runs locally; nothing leaves this page. The Microsoft track simulates Data Factory, Fabric and Power BI: views run as SQLite in place of T-SQL, and measures run on OnBoard's own DAX engine, which covers a common subset of DAX.</p>
+  <p>Benchmarks: national OP-18b median of 162 minutes (CMS data for the 12 months ending Sept 2025, via <a href="https://www.axios.com/2026/08/25/americans-er-wait-times-data">Axios</a>); national LWBS rate of 2% (CMS 2024 data, via <a href="https://www.beckershospitalreview.com/rankings-and-ratings/states-with-highest-lowest-ed-left-without-being-seen-rates-3/">Becker's</a>); hospital operating margins of about 1–4% in 2026 (<a href="https://www.kaufmanhall.com/insights/research-report/national-hospital-flash-report-march-2026-data">Kaufman Hall National Hospital Flash Report</a>).</p>
+</footer>
+<script>/*SQLJS*/</script>
+<script>/*CORE*/</script>
+<script>/*DAX*/</script>
+<script>/*TSQL*/</script>
+<script>/*MS*/</script>
+<script>/*UAT*/</script>
+<script>
+{
+const WASM_B64 = "/*WASM*/";
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KEY = "onboard", LEGACY_KEYS = ["onboard.v4"];
+let state = { drafts: {}, solved: {}, hints: {}, cur: "mon", track: "sql", curBy: {}, views: {}, report: { filter: "q3_2026", tiles: [] }, ws: { filter: "q3_2026", tiles: [{ visual: "table", measures: ["ED Visits", "LWBS Rate"], group: "facility_code" }] } };
+try {
+  let raw = localStorage.getItem(KEY), legacy = false;
+  if (!raw) for (const k of LEGACY_KEYS) { raw = localStorage.getItem(k); if (raw) { legacy = true; break; } }
+  const s = JSON.parse(raw || "null");
+  if (s) { state = Object.assign(state, s); state.legacy = legacy; }
+} catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+let db, SCHEMA = {}, EXP = {};
+// a ticket's fingerprint: if its spec or reference answer changes, saved progress on it is retired
+function fingerprint(q) {
+  const src = JSON.stringify([q.spec, q.ref || "", q.perfect || "", q.view ? MS.REF[q.view] : "", q.type === "dax" ? MS.REF_MEASURES : ""]);
+  let h = 2166136261; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+function migrate() {
+  Object.keys(state.solved).forEach(id => {
+    const q = byId[id], s = state.solved[id];
+    if (!q) return delete state.solved[id];
+    if (!s.fp && state.legacy) s.fp = fingerprint(q);
+    if (s.fp !== fingerprint(q)) delete state.solved[id];
+  });
+  Object.keys(state.views || {}).forEach(v => { const q = MS.QUESTIONS.find(x => x.view === v); if (!q || !state.solved[q.id]) delete state.views[v]; });
+  delete state.legacy; save();
+}
+const TRACKS = { sql: SIM.QUESTIONS, ms: MS.QUESTIONS };
+const SUBS = { sql: "Season 1, Week 1 · Emergency Department · Learn the warehouse the way the job teaches it", ms: "Microsoft stack week · Data Factory → Fabric Warehouse → Power BI · same hospital, new tools" };
+let Q = TRACKS[state.track] || TRACKS.sql;
+const byId = Object.fromEntries(SIM.QUESTIONS.concat(MS.QUESTIONS).map(q => [q.id, q]));
+const typeOf = q => q.type || "sql";
+const DAX_FUNCS = ["CALCULATE(", "COUNTROWS(", "DIVIDE(", "SUM(", "SUMX(", "AVERAGE(", "AVERAGEX(", "DISTINCTCOUNT(", "MIN(", "MAX(", "ALL(", "REMOVEFILTERS(", "IF(", "BLANK()", "COALESCE("];
+
+const KEYWORDS = ["SELECT","FROM","WHERE","GROUP BY","ORDER BY","JOIN","LEFT JOIN","ON","AND","OR","AS","WITH","COUNT(","SUM(","AVG(","ROUND(","MIN(","MAX(","CASE","WHEN","THEN","ELSE","END","DISTINCT","HAVING","LIMIT","UPPER(","TRIM(","COALESCE(","NULLIF(","CAST(","strftime(","julianday(","IN","IS NULL","IS NOT NULL","NOT","BETWEEN","LIKE","OVER (","PARTITION BY","ROW_NUMBER()","DESC","ASC","UNION ALL","INNER JOIN","EXISTS"];
+const STARTERS = ["SELECT","FROM","WHERE","JOIN","ON","AND","GROUP BY","ORDER BY","AS","WITH","COUNT(*)","SUM(","ROUND("];
+const SYMS = ["(", ")", ",", ".", "=", "'", "*", "<", ">", "_", ";"];
+
+function bytes(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+
+async function boot() {
+  try {
+    const SQL = await initSqlJs({ wasmBinary: bytes(WASM_B64) });
+    db = SIM.buildDb(SQL);
+    for (const [name] of db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")[0].values)
+      SCHEMA[name] = db.exec(`PRAGMA table_info(${name})`)[0].values.map(r => [r[1], r[2]]);
+    SIM.QUESTIONS.forEach(q => EXP[q.id] = SIM.expected(db, q));
+    migrate(); MS.installReferenceViews(db); MS.ensureViews(db, state.views);
+    $("boot").hidden = true; $("app").hidden = false;
+    renderSchema(); renderSyms(); setTrack(state.track in TRACKS ? state.track : "sql");
+  } catch (e) { $("boot").textContent = "Couldn't start SQLite in this browser: " + e.message; }
+}
+
+function renderWeek() {
+  $("week").innerHTML = Q.map(q => `<button class="day${state.solved[q.id] ? " done" : ""}" role="tab" aria-selected="${q.id === state.cur}" data-id="${q.id}"><b>${q.day}<span class="dot"></span></b><small>${esc(q.title)}</small></button>`).join("");
+}
+function initials(n) { return n.replace(/^Dr\. /, "").split(" ").map(w => w[0]).join("").slice(0, 2); }
+
+function renderTicket() {
+  const q = byId[state.cur], shown = state.hints[q.id] || 0;
+  $("ticket").innerHTML = `
+    <div class="from"><div class="avatar">${esc(initials(q.from))}</div><div class="who"><b>${esc(q.from)}</b><span>${esc(q.role)} · ${q.day}${q.layer ? `<span class="layer">${esc(q.layer)}</span>` : ""}</span></div></div>
+    <p class="ask">${esc(q.ask)}</p>
+    ${q.bench ? `<div class="bench"><span>${esc(q.bench.label)}</span><b>${esc(q.bench.value)}</b><span>${esc(q.bench.src)}</span></div>` : ""}
+    <details ${state.solved[q.id] ? "" : "open"}><summary>Ticket spec</summary><ul class="spec">${q.spec.map(s => `<li>${esc(s)}</li>`).join("")}</ul></details>
+    <div id="hints">${q.hints.slice(0, shown).map(h => `<p class="hint">${esc(h)}</p>`).join("")}</div>
+    ${shown < q.hints.length ? `<button class="act" id="hintbtn" style="margin-top:8px">Hint ${shown + 1} of ${q.hints.length}</button>` : ""}`;
+  const hb = $("hintbtn"); if (hb) hb.onclick = () => { state.hints[q.id] = shown + 1; save(); renderTicket(); };
+}
+
+function setTrack(t) {
+  state.track = t; Q = TRACKS[t];
+  document.querySelectorAll(".track").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.track === t)));
+  $("sub").textContent = SUBS[t]; $("semcard").hidden = t !== "ms";
+  if (t === "ms") renderSem();
+  const cur = state.curBy[t];
+  select(cur && Q.some(q => q.id === cur) ? cur : Q[0].id);
+  renderSeason();
+}
+function select(id) {
+  state.cur = id; state.curBy[state.track] = id; save(); renderWeek(); renderTicket();
+  const q = byId[id], type = typeOf(q);
+  document.querySelector(".editor").hidden = type === "report";
+  $("builder").hidden = type !== "report";
+  $("app").classList.toggle("wide", type === "report");
+  $("sql").value = state.drafts[id] ?? (q.starter || "");
+  $("sql").setAttribute("aria-label", { sql: "Your SQL", view: "Your CREATE VIEW", config: "Pipeline JSON", dax: "Your DAX measures" }[type] || "Editor");
+  if (type === "report") renderBuilder($("builder"), state.report, true);
+  const s = state.solved[id];
+  if (s) showVerdict(id, s.result, s.read);
+  else $("out").innerHTML = `<p style="margin:0;color:var(--mute)">Results show here. Run as often as you like; only Submit is graded.</p>`;
+  $("status").textContent = "";
+  if (!$("keyrow").hidden) renderKey();
+  suggest();
+}
+
+function renderSeason() {
+  const total = Q.reduce((a, q) => a + (state.solved[q.id] ? state.solved[q.id].result.score : 0), 0);
+  $("season").textContent = total + " / " + Q.length * 100;
+  $("seasonbar").style.width = (total / Q.length) + "%";
+}
+
+function renderSchema() {
+  $("schema").innerHTML = SIM.MODEL.tables.map(tb => `<details class="tbl"><summary>${tb.name}<span class="kind ${tb.kind}">${tb.kind.toUpperCase()}</span></summary>
+    <p class="grain">Grain: ${esc(tb.grain)}</p>
+    <div class="cols">${tb.cols.map(([c, ty, k]) => `<button data-ins="${c}">${k ? `<i>${k}</i>` : ""}${c} <em>${ty.toLowerCase()}</em></button>`).join("")}</div>
+    <button class="peek" data-peek="${tb.name}">Peek at 20 rows</button></details>`).join("");
+}
+
+/* ---------- ER diagram, drawn from SIM.MODEL ---------- */
+const ERD = { w: 270, head: 40, row: 20, W: 990 };
+function boxH(tb) { return ERD.head + tb.cols.length * ERD.row + 8; }
+function drawErd() {
+  const T = Object.fromEntries(SIM.MODEL.tables.map(tb => [tb.name, tb]));
+  const H = Math.max(...SIM.MODEL.tables.map(tb => tb.y + boxH(tb))) + 16;
+  const rowY = (tb, col) => tb.y + ERD.head + tb.cols.findIndex(c => c[0] === col) * ERD.row + ERD.row / 2 + 2;
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const line = v("--mute"), teal = v("--teal"), red = v("--red"), ink = v("--ink"), panel = v("--panel"), soft = v("--soft"), bord = v("--line");
+  let links = "";
+  SIM.MODEL.rels.forEach(([child, fk, parent]) => {
+    const c = T[child], p = T[parent], pk = p.cols.find(x => x[2] === "PK")[0];
+    const y1 = rowY(c, fk), y2 = rowY(p, pk);
+    let x1, x2, d1, d2, path;
+    if (p.x === c.x) {
+      x1 = x2 = c.x + ERD.w; d1 = d2 = 1;
+      const bx = Math.min(ERD.W - 8, x1 + 40);
+      path = `M${x1},${y1} C${bx},${y1} ${bx},${y2} ${x2},${y2}`;
+    } else {
+      const right = p.x > c.x;
+      x1 = right ? c.x + ERD.w : c.x; d1 = right ? 1 : -1;
+      x2 = right ? p.x : p.x + ERD.w; d2 = -d1;
+      const mx = (x1 + x2) / 2;
+      path = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    }
+    // many end (crow's foot) at the child, one-and-only-one bars at the parent
+    const crow = `M${x1 + d1 * 12},${y1} L${x1},${y1 - 6} M${x1 + d1 * 12},${y1} L${x1},${y1} M${x1 + d1 * 12},${y1} L${x1},${y1 + 6}`;
+    const one = `M${x2 + d2 * 8},${y2 - 6} L${x2 + d2 * 8},${y2 + 6} M${x2 + d2 * 13},${y2 - 6} L${x2 + d2 * 13},${y2 + 6}`;
+    links += `<path d="${path}" fill="none" stroke="${line}" stroke-width="1.5"/><path d="${crow} ${one}" fill="none" stroke="${ink}" stroke-width="1.5"/>`;
+  });
+  const boxes = SIM.MODEL.tables.map(tb => {
+    const h = boxH(tb), fact = tb.kind === "fact";
+    return `<g>
+      <rect x="${tb.x}" y="${tb.y}" width="${ERD.w}" height="${h}" rx="8" fill="${panel}" stroke="${fact ? teal : bord}" stroke-width="${fact ? 2 : 1}"/>
+      <path d="M${tb.x},${tb.y + 8} a8,8 0 0 1 8,-8 h${ERD.w - 16} a8,8 0 0 1 8,8 v${ERD.head - 8} h-${ERD.w} z" fill="${fact ? teal : soft}"/>
+      <text x="${tb.x + 10}" y="${tb.y + 25}" font-size="14" font-weight="700" fill="${fact ? "#fff" : teal}" font-family="ui-monospace,Menlo,Consolas,monospace">${tb.name}</text>
+      <text x="${tb.x + ERD.w - 10}" y="${tb.y + 25}" font-size="10" font-weight="700" text-anchor="end" fill="${fact ? "#fff" : teal}" font-family="-apple-system,Segoe UI,Roboto,sans-serif">${tb.kind.toUpperCase()}${tb.notes.length ? "" : ""}</text>
+      ${tb.notes.length ? `<circle cx="${tb.x + ERD.w - 4}" cy="${tb.y + 4}" r="9" fill="${red}"/><text x="${tb.x + ERD.w - 4}" y="${tb.y + 8}" font-size="12" font-weight="700" text-anchor="middle" fill="#fff" font-family="-apple-system,Segoe UI,Roboto,sans-serif">!</text>` : ""}
+      ${tb.cols.map(([c, ty, k], i) => { const y = tb.y + ERD.head + i * ERD.row + 16;
+        return `${k ? `<text x="${tb.x + 10}" y="${y}" font-size="10" font-weight="700" fill="${k === "PK" ? teal : line}" font-family="-apple-system,Segoe UI,Roboto,sans-serif">${k}</text>` : ""}
+        <text x="${tb.x + 36}" y="${y}" font-size="12" fill="${ink}" font-weight="${k === "PK" ? 700 : 400}" font-family="ui-monospace,Menlo,Consolas,monospace">${c}</text>
+        <text x="${tb.x + ERD.w - 10}" y="${y}" font-size="10" text-anchor="end" fill="${line}" font-family="ui-monospace,Menlo,Consolas,monospace">${ty.toLowerCase()}</text>`; }).join("")}
+    </g>`; }).join("");
+  $("erdsvg").innerHTML = `<svg viewBox="0 0 ${ERD.W} ${H}" width="${ERD.W}" height="${H}" role="img" aria-label="Star schema: fact_encounter at the centre, joined to dim_patient, dim_department, dim_provider, dim_disposition and dim_date; fact_encounter_financials and fact_charge_line join to fact_encounter; dim_department, dim_patient and dim_provider roll up to dim_facility or dim_department; metric_catalog stands alone.">${links}${boxes}</svg>`;
+  $("erdcards").innerHTML = SIM.MODEL.tables.map(tb => {
+    const pk = tb.cols.filter(c => c[2] === "PK").map(c => c[0]), fks = SIM.MODEL.rels.filter(r => r[0] === tb.name).map(r => `${r[1]} → ${r[2]}`), nk = tb.cols.filter(c => c[2] === "NK").map(c => c[0]);
+    return `<div class="tcard"><h3>${tb.name}<span class="kind ${tb.kind}">${tb.kind.toUpperCase()}</span></h3>
+      <p><b>Grain:</b> ${esc(tb.grain)}</p>
+      <p><b>PK:</b> ${pk.join(", ")}${nk.length ? ` · <b>NK:</b> ${nk.join(", ")}` : ""}</p>
+      ${fks.length ? `<p><b>FK:</b> ${fks.map(esc).join("; ")}</p>` : ""}
+      ${tb.notes.map(n => `<p class="gotcha">! ${esc(n)}</p>`).join("")}</div>`; }).join("");
+}
+function openErd() {
+  drawErd(); $("erd").hidden = false; document.body.style.overflow = "hidden";
+  $("erdsvg").classList.toggle("fit", innerWidth >= 1000); $("erdzoom").textContent = innerWidth >= 1000 ? "Actual size" : "Fit to screen";
+  $("erdclose").focus();
+}
+function closeErd() { $("erd").hidden = true; document.body.style.overflow = ""; $("erdbtn").focus(); }
+
+function renderTable(res, limit) {
+  if (!res.columns.length) return `<p style="margin:0;color:var(--mute)">Ran fine. No rows returned.</p>`;
+  const rows = res.values.slice(0, limit);
+  return `<div class="scroll"><table><thead><tr>${res.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td class="${typeof v === "number" ? "n" : ""}">${v === null ? '<span style="color:var(--mute)">NULL</span>' : esc(typeof v === "number" && !Number.isInteger(v) ? +v.toFixed(4) : v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <p style="margin:8px 0 0;color:var(--mute);font-size:13px">${res.values.length.toLocaleString()} row${res.values.length === 1 ? "" : "s"}${res.values.length > limit ? `, first ${limit} shown` : ""}</p>`;
+}
+
+function runSql(sql) {
+  const tr = TSQL.translate(sql), t = performance.now(), res = SIM.run(db, tr.sql);
+  $("status").textContent = Math.round(performance.now() - t) + " ms" + (tr.notes.length ? " · T-SQL: " + tr.notes.join(", ") : "");
+  return res;
+}
+
+function doRun(sql) {
+  const peek = sql !== undefined, q = byId[state.cur], type = peek ? "sql" : typeOf(q);
+  sql = sql ?? $("sql").value;
+  if (!sql.trim()) return;
+  try {
+    if (type === "config") { const cfg = JSON.parse(sql); $("out").innerHTML = `<p style="margin:0 0 8px">Valid JSON. Submit to run the pipeline checks.</p>` + renderTable({ columns: ["field", "value"], values: Object.entries(cfg).map(([k, v]) => [k, JSON.stringify(v)]) }, 50); return; }
+    if (type === "view") { sql = TSQL.translate(sql).sql; const body = sql.replace(/^\s*create\s+view\s+\w+\s+as\s+/i, ""); $("out").innerHTML = `<p style="margin:0 0 8px;color:var(--mute)">Preview of the view's rows. Submit to create it in the warehouse.</p>` + renderTable(runSql(body.replace(/;\s*$/, "") + " LIMIT 50"), 50); return; }
+    if (type === "dax") { $("out").innerHTML = renderDaxTable(sql); return; }
+    $("out").innerHTML = renderTable(runSql(sql), 200);
+  } catch (e) { $("out").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function renderDaxTable(text) {
+  const names = DAX.parseMeasures(text).map(d => d.name);
+  if (!names.length) return `<p style="margin:0;color:var(--mute)">No measures yet. Write one per line: Name = expression.</p>`;
+  const t0 = performance.now(), res = MS.evalMeasures(db, text, names);
+  $("status").textContent = Math.round(performance.now() - t0) + " ms";
+  return `<p style="margin:0 0 8px;color:var(--mute)">Visual: rows by dim_facility[facility_code], page filter calendar Q3 2026.</p>` + renderTable({ columns: res.columns, values: res.values.map(r => r.map((v, i) => i ? MS.fmt(res.columns[i], v) : v)) }, 20);
+}
+
+function reusedQueries(text) {
+  return Q.filter(q => q.id !== state.cur && state.solved[q.id]).map(q => clean(state.solved[q.id].query)).filter(s => text.includes(s));
+}
+function clean(s) { return s.trim().replace(/;\s*$/, ""); }
+
+function msMeasures() { return state.solved.ms_thu ? state.solved.ms_thu.query : MS.REF_MEASURES; }
+function finish(q, r, query, extra) {
+  if (!r.ok) { $("out").innerHTML = `<div class="verdict"><h2 class="fail">Not yet</h2><p style="margin:0 0 10px;white-space:pre-wrap">${esc(r.why)}</p></div>`; return; }
+  const read = q.type === "dax" ? daxRead(query) : q.read();
+  const prev = state.solved[q.id];
+  if (!prev || r.rd.score >= prev.result.score) state.solved[q.id] = { query, result: r.rd, read, fp: fingerprint(q) };
+  save(); renderWeek(); renderSeason(); if (q.type === "dax") renderSem();
+  showVerdict(q.id, r.rd, read, null, prev && r.rd.score < prev.result.score ? prev.result.score : null);
+}
+function daxRead(text) {
+  try { const res = MS.evalMeasures(db, text, ["LWBS Rate", "Margin %"]); return "In Power BI the numbers match the SQL track: " + res.values.map(r => r[0] + " LWBS " + MS.fmt("LWBS Rate", r[1]) + ", margin " + MS.fmt("Margin %", r[2])).join("; ") + "."; }
+  catch (e) { return "Measures validated."; }
+}
+function doSubmit() {
+  const q = byId[state.cur], sql = $("sql").value, type = typeOf(q);
+  if (type === "report") return finish(q, MS.gradeReport(state.report), JSON.stringify(state.report));
+  if (!sql.trim()) return;
+  if (type === "config") return finish(q, MS.gradeConfig(sql), sql);
+  if (type === "dax") return finish(q, MS.gradeDax(db, sql), sql);
+  if (type === "view") {
+    const r = MS.gradeView(db, q, sql);
+    if (r.ok) { state.views[q.view] = sql; save(); }
+    return finish(q, r, sql);
+  }
+  let got;
+  try { got = runSql(sql); } catch (e) { $("out").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const exp = EXP[q.id], chk = SIM.checkCorrect(got, exp);
+  if (!chk.ok) {
+    $("out").innerHTML = `<div class="verdict"><h2 class="fail">Not yet</h2><p style="margin:0 0 10px">${esc(chk.why)}</p></div>${renderTable(got, 50)}`;
+    return;
+  }
+  // tokens inside reused earlier queries don't count against you
+  let scored = sql; reusedQueries(sql).forEach(r => scored = scored.replace(r, "SELECT 1"));
+  const rd = SIM.readability(sql, got.columns, q.ref);
+  const bloat = SIM.readability(scored, got.columns, q.ref).items.find(i => i.rule === "Bloat");
+  rd.items = rd.items.filter(i => i.rule !== "Bloat"); if (bloat) rd.items.push(bloat);
+  rd.score = Math.max(0, 100 + rd.items.reduce((a, i) => a + i.pts, 0));
+  const prev = state.solved[q.id];
+  if (!prev || rd.score >= prev.result.score) state.solved[q.id] = { query: sql, result: rd, read: q.read(exp.values), fp: fingerprint(q) };
+  save(); renderWeek(); renderSeason(); suggest();
+  showVerdict(q.id, rd, q.read(exp.values), got, prev && rd.score < prev.result.score ? prev.result.score : null);
+}
+
+function showVerdict(id, rd, read, got, best) {
+  const q = byId[id], type = typeOf(q), res = got || EXP[id];
+  const refText = type === "sql" ? q.ref : type === "view" ? MS.REF[q.view] : type === "dax" ? MS.REF_MEASURES : type === "config" ? q.perfect : null;
+  const scoreLabel = type === "config" || type === "report" ? "score" : "readability";
+  const next = Q[Q.findIndex(x => x.id === id) + 1];
+  $("out").innerHTML = `<div class="verdict">
+    <h2 class="pass">Correct. Ticket closed.</h2>
+    <div class="score"><b>${rd.score}</b><span>/ 100 ${scoreLabel} · ${esc(rd.rank)}${best !== null && best !== undefined ? ` · your best is ${best}` : ""}</span></div>
+    <div class="meter"><i style="width:${rd.score}%"></i></div>
+    ${rd.items.length ? `<ul class="rules">${rd.items.map(i => `<li><span class="pts">${i.pts}</span><span>${esc(i.rule)}</span><small>${esc(i.note)}</small></li>`).join("")}</ul>` : `<p style="margin:0">No deductions. Clean enough to paste into a code review.</p>`}
+    <div class="memo"><b>What you'd tell ${esc(q.from.split(" ")[0] === "Dr." ? "Dr. " + q.from.split(" ")[2] : q.from.split(" ")[0])}</b><br>${esc(read)}</div>
+    ${res ? `<div style="margin-top:12px">${renderTable(res, 20)}</div>` : ""}
+    ${type === "dax" ? `<div style="margin-top:12px">${safe(() => renderDaxTable(state.solved[id] ? state.solved[id].query : MS.REF_MEASURES))}</div>` : ""}
+    ${refText ? `<details><summary>Compare with a clean solution</summary><pre>${esc(refText)}</pre></details>` : ""}
+    ${next ? `<button class="act primary" style="margin-top:12px" data-go="${next.id}">Next: ${next.day}, ${esc(next.title)}</button>` : `<p style="margin:12px 0 0"><b>Week complete.</b> ${state.track === "ms" ? "Open the BI workspace to build any page you like." : "Try the Microsoft stack track next: same hospital, Fabric and Power BI."}</p>`}
+  </div>`;
+}
+
+/* ---------- report builder and dashboard renderer ---------- */
+function safe(fn) { try { return fn(); } catch (e) { return `<p class="verr">${esc(e.message)}</p>`; } }
+const VISUALS = { card: "Card", bar: "Bar chart", table: "Table" };
+const GROUP_LABELS = { none: "No grouping", facility_code: "By facility_code", month_name: "By month_name" };
+function measureNames() { try { return DAX.parseMeasures(msMeasures()).map(d => d.name); } catch (e) { return MS.REQUIRED_MEASURES; } }
+let builderKeyOpen = false;
+function renderBuilder(host, rep, graded) {
+  const names = measureNames(), opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+  host.innerHTML = `<div class="bwrap"><div class="bctl">
+    <div class="brow"><label for="pf-${graded}">Page filter</label><select id="pf-${graded}" data-b="filter">${opt(Object.fromEntries(Object.entries(MS.PAGE_FILTERS).map(([k, v]) => [k, v.label])), rep.filter)}</select>
+      <span style="color:var(--mute);font-size:13px">${state.solved.ms_thu ? "Using your measures" : "Using the reference measures until you pass Thursday"}</span></div>
+    ${rep.tiles.map((tl, i) => `<div class="tile" data-tile="${i}">
+      <div class="brow"><select data-b="visual" aria-label="Visual type">${opt(VISUALS, tl.visual)}</select><select data-b="group" aria-label="Group by">${opt(GROUP_LABELS, tl.group)}</select><button class="act" data-b="remove" style="margin-left:auto;min-width:44px;padding:0 12px" aria-label="Remove tile">×</button></div>
+      <div class="ms">${names.map(n => `<label><input type="checkbox" data-b="measure" value="${esc(n)}"${tl.measures.includes(n) ? " checked" : ""}>${esc(n)}</label>`).join("")}</div>
+    </div>`).join("")}
+    <div class="brow"><button class="act" data-b="add">Add tile</button>${graded ? `<button class="act primary" data-b="submit">Submit page</button><button class="act" data-b="key" aria-expanded="${!!builderKeyOpen}">Answer key</button>` : ""}</div>
+    ${graded ? `<div class="keyrow" id="bkeyrow" style="padding:0"${builderKeyOpen ? "" : " hidden"}></div>` : ""}
+  </div>
+  <div class="dash">${rep.tiles.map(tl => renderViz(tl, rep.filter)).join("") || `<p style="color:var(--mute);margin:0">Add a tile to start the page.</p>`}</div></div>`;
+  if (graded && builderKeyOpen) renderKey($("bkeyrow"));
+  host.onchange = host.onclick = e => {
+    const el = e.target.closest("[data-b]"); if (!el) return;
+    const b = el.dataset.b, tile = el.closest("[data-tile]"), tl = tile ? rep.tiles[+tile.dataset.tile] : null;
+    if (e.type === "click" && !["add", "remove", "submit", "key"].includes(b)) return;
+    if (e.type === "change" && ["add", "remove", "submit", "key"].includes(b)) return;
+    if (b === "key") { builderKeyOpen = !builderKeyOpen; return renderBuilder(host, rep, graded); }
+    if (b === "filter") rep.filter = el.value;
+    else if (b === "visual") tl.visual = el.value;
+    else if (b === "group") tl.group = el.value;
+    else if (b === "measure") tl.measures = [...tile.querySelectorAll("[data-b=measure]:checked")].map(x => x.value);
+    else if (b === "remove") rep.tiles.splice(+tile.dataset.tile, 1);
+    else if (b === "add") rep.tiles.push({ visual: "card", measures: [names[0]], group: "none" });
+    else if (b === "submit") return doSubmit();
+    save(); renderBuilder(host, rep, graded);
+  };
+}
+function renderViz(tl, filter) {
+  if (!tl.measures.length) return `<div class="viz"><h3>${VISUALS[tl.visual]}</h3><p style="margin:0;color:var(--mute)">Pick a measure.</p></div>`;
+  return safe(() => {
+    const group = tl.visual === "card" ? "none" : (tl.group === "none" && tl.visual === "bar" ? "facility_code" : tl.group);
+    const res = MS.evalMeasures(db, msMeasures(), tl.measures, group, filter), lab = MS.PAGE_FILTERS[filter].label;
+    const g = group !== "none";
+    if (tl.visual === "card") return `<div class="viz"><h3>${esc(tl.measures[0])} · ${esc(lab)}</h3><div class="big">${esc(MS.fmt(tl.measures[0], res.values[0] ? res.values[0][0] : null))}</div></div>`;
+    if (tl.visual === "bar") {
+      const vals = res.values.map(r => r[1] || 0), max = Math.max(...vals.map(Math.abs), 1e-9);
+      return `<div class="viz"><h3>${esc(tl.measures[0])} by ${esc(group)} · ${esc(lab)}</h3><div class="bars">${res.values.map(r => `<div><span>${esc(r[0])}</span><i style="width:${Math.max(2, 100 * Math.abs(r[1] || 0) / max)}%"></i><span>${esc(MS.fmt(tl.measures[0], r[1]))}</span></div>`).join("")}</div></div>`;
+    }
+    return `<div class="viz wide"><h3>${esc(tl.measures.join(", "))}${g ? " by " + esc(group) : ""} · ${esc(lab)}</h3><div class="scroll"><table><thead><tr>${res.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${res.values.map(r => `<tr>${r.map((v, i) => `<td class="${(i || !g) ? "n" : ""}">${esc(i || !g ? MS.fmt(res.columns[i], v) : v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+  });
+}
+function renderSem() {
+  const names = measureNames();
+  $("sem").innerHTML = `<p class="grain" style="margin:0 0 6px">Tables: ${MS.SEMANTIC.tables.map(t => t.name).join(", ")}</p>
+    <p class="grain" style="margin:0 0 6px">Relationships: ${MS.SEMANTIC.rels.map(r => `${r.from}[${r.fromCol}] → ${r.to}`).join("; ")}</p>
+    <p class="grain" style="margin:0">Measures${state.solved.ms_thu ? " (yours)" : " (reference)"}: ${names.map(n => "[" + esc(n) + "]").join(" ")}</p>`;
+}
+
+/* ---------- autocomplete ---------- */
+function aliasMap(text) {
+  const map = {}, re = /\b(?:from|join)\s+([a-z_]\w*)(?:\s+(?:as\s+)?([a-z_]\w*))?/gi; let m;
+  const stop = /^(where|join|left|inner|on|group|order|having|limit|union)$/i;
+  while ((m = re.exec(text))) { const t = m[1].toLowerCase(); map[t] = t; if (m[2] && !stop.test(m[2])) map[m[2].toLowerCase()] = t; }
+  return map;
+}
+function ctes(text) { const out = [], re = /\b([a-z_]\w*)\s+as\s*\(/gi; let m; while ((m = re.exec(text))) out.push(m[1]); return out; }
+function allCols() { const s = new Set(); Object.values(SCHEMA).forEach(cs => cs.forEach(c => s.add(c[0]))); return [...s]; }
+
+function context() {
+  const ta = $("sql"), before = ta.value.slice(0, ta.selectionStart);
+  const pm = before.match(/[A-Za-z_][\w]*$/), prefix = pm ? pm[0] : "";
+  const qm = before.slice(0, before.length - prefix.length).match(/([A-Za-z_]\w*)\.$/);
+  return { prefix, qual: qm ? qm[1].toLowerCase() : null };
+}
+
+function suggestDax(text) {
+  const { prefix } = context(), p = prefix.toLowerCase(), list = [], seen = new Set();
+  const add = (label, kind) => { const k = label.toLowerCase(); if (!seen.has(k) && k !== p) { seen.add(k); list.push({ label, kind }); } };
+  const before = $("sql").value.slice(0, $("sql").selectionStart), tm = before.match(/([A-Za-z_]\w*)\[([\w ]*)$/);
+  if (tm) { const tb = MS.SEMANTIC.tables.find(x => x.name.toLowerCase() === tm[1].toLowerCase()); if (tb) tb.columns.filter(c => c.startsWith(tm[2])).forEach(c => add(c + "]", "col")); }
+  else {
+    DAX_FUNCS.filter(f => !p || f.toLowerCase().startsWith(p)).forEach(f => add(f, "kw"));
+    MS.SEMANTIC.tables.filter(x => !p || x.name.startsWith(p)).forEach(x => add(x.name, "tbl"));
+    safe(() => DAX.parseMeasures(text).forEach(d => add("[" + d.name + "]", "col")));
+  }
+  $("chips").innerHTML = list.slice(0, 14).map((s, i) => `<button class="chip${i === 0 && p ? " first" : ""} kind-${s.kind}" data-ac="${esc(s.label)}" data-kind="${s.kind === "tbl" ? "daxtbl" : "dax"}" tabindex="-1">${esc(s.label)}</button>`).join("");
+}
+function suggest() {
+  if (!db) return;
+  const qt = typeOf(byId[state.cur]);
+  if (qt === "dax") return suggestDax($("sql").value);
+  if (qt === "config") { $("chips").innerHTML = ["posted_date_key", "financial_key", "incremental", "upsert", "append"].map(v => `<button class="chip kind-col" data-ac="${v}" data-kind="json" tabindex="-1">${v}</button>`).join(""); return; }
+  const text = $("sql").value, { prefix, qual } = context(), p = prefix.toLowerCase(), list = [], seen = new Set();
+  const add = (label, kind) => { const k = label.toLowerCase(); if (!seen.has(k) && k !== p) { seen.add(k); list.push({ label, kind }); } };
+  const amap = aliasMap(text), inQuery = [...new Set(Object.values(amap))].filter(t => SCHEMA[t]);
+  if (qual) {
+    const t = amap[qual] || qual, cols = SCHEMA[t] ? SCHEMA[t].map(c => c[0]) : allCols();
+    cols.filter(c => c.startsWith(p)).forEach(c => add(c, "col"));
+  } else if (p) {
+    KEYWORDS.filter(k => k.toLowerCase().startsWith(p)).forEach(k => add(k, "kw"));
+    Object.keys(SCHEMA).filter(t => t.startsWith(p)).forEach(t => add(t, "tbl"));
+    ctes(text).filter(c => c.toLowerCase().startsWith(p)).forEach(c => add(c, "tbl"));
+    inQuery.forEach(t => SCHEMA[t].forEach(c => c[0].startsWith(p) && add(c[0], "col")));
+    allCols().filter(c => c.startsWith(p)).forEach(c => add(c, "col"));
+  } else {
+    STARTERS.forEach(k => add(k, "kw"));
+  }
+  const reuse = qt === "sql" ? Q.filter(q => q.id !== state.cur && state.solved[q.id] && Q.indexOf(q) < Q.indexOf(byId[state.cur])) : [];
+  $("chips").innerHTML = list.slice(0, 12).map((s, i) => `<button class="chip${i === 0 && p ? " first" : ""} kind-${s.kind}" data-ac="${esc(s.label)}" data-kind="${s.kind}" tabindex="-1">${esc(s.label)}</button>`).join("")
+    + reuse.map(q => `<button class="chip reuse" data-reuse="${q.id}" tabindex="-1">Reuse ${q.day} as CTE</button>`).join("");
+}
+
+function insertAt(text, replaceLen) {
+  const ta = $("sql"), s = ta.selectionStart - replaceLen, e = ta.selectionEnd;
+  ta.setRangeText(text, s, e, "end"); ta.focus(); persist(); suggest();
+}
+function accept(label, kind) {
+  const { prefix } = context();
+  if (kind === "dax" || kind === "daxtbl") {
+    const before = $("sql").value.slice(0, $("sql").selectionStart), tm = before.match(/\[([\w ]*)$/);
+    const cut = /\]$/.test(label) && tm && !label.startsWith("[") ? tm[1].length : /^\[/.test(label) && /\[[\w ]*$/.test(before) ? (before.match(/\[[\w ]*$/)[0].length) : prefix.length;
+    return insertAt(label + (kind === "daxtbl" ? "[" : ""), cut);
+  }
+  if (kind === "json") return insertAt('"' + label + '"', 0);
+  const tail = kind === "kw" && !/[(]$/.test(label) ? " " : kind === "tbl" ? " " : "";
+  insertAt(label + tail, prefix.length);
+}
+function reuse(id) {
+  const name = id + "_answer", body = clean(state.solved[id].query).split("\n").map(l => "  " + l).join("\n");
+  const ta = $("sql"), cur = ta.value;
+  ta.value = /^\s*with\s/i.test(cur)
+    ? `WITH ${name} AS (\n${body}\n),\n` + cur.replace(/^\s*with\s+/i, "")
+    : `WITH ${name} AS (\n${body}\n)\n` + cur;
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); persist(); suggest();
+}
+function persist() { state.drafts[state.cur] = $("sql").value; save(); }
+
+function renderSyms() {
+  $("syms").innerHTML = SYMS.map(s => `<button class="chip sym" data-sym="${esc(s)}" tabindex="-1" aria-label="Insert ${esc(s)}">${esc(s)}</button>`).join("")
+    + `<button class="chip" data-sym="\n" tabindex="-1">new line</button><button class="chip" data-sym="  " tabindex="-1">indent</button>`;
+}
+
+/* ---------- events ---------- */
+const keepFocus = e => { if (e.target.closest(".chip")) e.preventDefault(); };
+document.addEventListener("pointerdown", keepFocus);
+document.addEventListener("mousedown", keepFocus);
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.id) select(t.dataset.id);
+  else if (t.dataset.ac !== undefined) accept(t.dataset.ac, t.dataset.kind);
+  else if (t.dataset.reuse) reuse(t.dataset.reuse);
+  else if (t.dataset.sym !== undefined) insertAt(t.dataset.sym, 0);
+  else if (t.dataset.ins) { const { prefix } = context(); insertAt(t.dataset.ins, prefix.length); }
+  else if (t.dataset.peek) doRun(`SELECT * FROM ${t.dataset.peek} LIMIT 20`);
+  else if (t.dataset.go) { select(t.dataset.go); window.scrollTo({ top: 0, behavior: "smooth" }); }
+});
+const TIERS = [["wrong", "Wrong"], ["weak", "Weak"], ["mid", "Mid"], ["perfect", "Perfect"]];
+function renderKey(el = $("keyrow")) {
+  const k = UAT_KEY[state.cur] || {};
+  el.innerHTML = TIERS.filter(([t]) => k[t]).map(([t, l]) => `<button class="k-${t}" data-key="${t}">${l}<small>${k[t].pass ? "passes \u00b7 " + k[t].score : "should fail"}</small></button>`).join("");
+}
+$("keybtn").onclick = () => {
+  const open = $("keyrow").hidden;
+  $("keyrow").hidden = !open; $("keybtn").setAttribute("aria-expanded", String(open));
+  if (open) renderKey();
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-key]"); if (!b) return;
+  const entry = UAT_KEY[state.cur][b.dataset.key];
+  if (typeOf(byId[state.cur]) === "report") { state.report = JSON.parse(entry.sql); save(); renderBuilder($("builder"), state.report, true); }
+  else { $("sql").value = entry.sql; persist(); suggest(); }
+  $("out").innerHTML = `<p style="margin:0;color:var(--mute)">Answer key loaded. Tap Submit to grade it.</p>`;
+  $("status").textContent = b.textContent.replace(/(passes|should)/, " \u00b7 $1") ;
+});
+document.querySelectorAll(".track").forEach(b => b.onclick = () => setTrack(b.dataset.track));
+$("wsbtn").onclick = () => { $("ws").hidden = false; document.body.style.overflow = "hidden"; renderBuilder($("wsbody"), state.ws, false); $("wsclose").focus(); };
+$("wsclose").onclick = () => { $("ws").hidden = true; document.body.style.overflow = ""; $("wsbtn").focus(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("ws").hidden) $("wsclose").click(); });
+$("erdbtn").onclick = openErd;
+$("erdclose").onclick = closeErd;
+$("erdzoom").onclick = () => { const fit = $("erdsvg").classList.toggle("fit"); $("erdzoom").textContent = fit ? "Actual size" : "Fit to screen"; };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("erd").hidden) closeErd(); });
+$("run").onclick = () => doRun();
+$("submit").onclick = doSubmit;
+$("clear").onclick = () => { $("sql").value = ""; persist(); suggest(); $("sql").focus(); };
+$("sql").addEventListener("input", () => { persist(); suggest(); });
+$("sql").addEventListener("click", suggest);
+$("sql").addEventListener("keyup", e => { if (e.key.startsWith("Arrow")) suggest(); });
+$("sql").addEventListener("keydown", e => {
+  if (e.key === "Tab") {
+    const first = $("chips").querySelector(".chip.first");
+    e.preventDefault();
+    if (first) accept(first.dataset.ac, first.dataset.kind); else insertAt("  ", 0);
+  } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); doRun(); }
+});
+boot();
+}
+</script>
+</body>
+</html>
