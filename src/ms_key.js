@@ -17,6 +17,6 @@ const KEY = {
   ms_tue: { wrong: MS.REF.vw_ed_visit.replace("\n  AND pt.is_test = 0", ""), weak: oneLine(alias(MS.REF.vw_ed_visit)), mid: alias(MS.REF.vw_ed_visit), perfect: MS.REF.vw_ed_visit },
   ms_wed: { wrong: MS.REF.vw_ed_financials_at_close.replace("\nWHERE ac.version_rank = 1", ""), weak: oneLine(alias(MS.REF.vw_ed_financials_at_close)), mid: alias(MS.REF.vw_ed_financials_at_close), perfect: MS.REF.vw_ed_financials_at_close },
   ms_thu: { wrong: q("ms_thu").wrong, weak: thuWeak, mid: thuMid, perfect: MS.REF_MEASURES },
-  ms_fri: { wrong: JSON.stringify(MS.WRONG_REPORT), mid: JSON.stringify(busy), perfect: JSON.stringify(MS.PERFECT_REPORT) }
+  ms_fri: { wrong: JSON.stringify(MS.WRONG_REPORT), mid: JSON.stringify(busy), perfect: JSON.stringify(MS.PERFECT_REPORT), alert: MS.ALERT_PERFECT }
 };
 module.exports = KEY;

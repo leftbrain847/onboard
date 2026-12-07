@@ -323,6 +323,7 @@ var DAX = (function () {
     }
     Object.keys(need).forEach(function (k) { if (!reach(need[k])) throw new Error("No relationship connects " + fact + " to " + need[k] + "."); });
     ctx.filters.forEach(function (f) { if (reach(f.table)) where.push(f.sql); });   // filters that can't reach this fact don't apply, as in DAX
+    (this.security || []).forEach(function (f) { if (reach(f.table)) where.push(f.sql); });
     var grouped = ctx.group && reach(ctx.group.table);
     var order = [], seen = {};
     (function add(t) { Object.keys(joins).forEach(function (k) { var r = joins[k]; if (r.from.toLowerCase() === t.toLowerCase() && !seen[k]) { seen[k] = 1; order.push(r); add(r.to); } }); })(fact);
@@ -335,16 +336,19 @@ var DAX = (function () {
   };
 
   /* evaluate measures for a visual: rows = group column (or one total row) */
-  function evaluate(db, model, measures, names, group, pageFilters) {
+  // roleFilters: row-level security. Applied under every leaf and never removable by ALL/REMOVEFILTERS, as in Power BI.
+  function evaluate(db, model, measures, names, group, pageFilters, roleFilters) {
     var comp = new Compiler(model, measures);
     var g = group ? comp.column(group) : null;
     var filters = (pageFilters || []).map(function (f) { var c = comp.column(f); return colFilter(c.table, c.col, "=", f.value); });
+    comp.security = (roleFilters || []).map(function (f) { var c = comp.column(f); return colFilter(c.table, c.col, "=", f.value); });
     var leaves = [], exprs = names.map(function (nm) {
       var m = comp.measures[nm.toLowerCase()];
       if (!m) throw new Error("Measure [" + nm + "] isn't defined.");
       return comp.measureExpr(m.ast, { filters: filters, group: g }, leaves, 0);
     });
-    var base = g ? "(SELECT DISTINCT " + q(g.col) + " AS k FROM " + q(g.table) + ") AS keys" : "(SELECT 1) AS keys";
+    var sec = g ? comp.security.filter(function (f) { return f.table.toLowerCase() === g.table.toLowerCase(); }).map(function (f) { return f.sql; }) : [];
+    var base = g ? "(SELECT DISTINCT " + q(g.col) + " AS k FROM " + q(g.table) + (sec.length ? " WHERE " + sec.join(" AND ") : "") + ") AS keys" : "(SELECT 1) AS keys";
     var joins = leaves.map(function (l) { return (l.grouped ? " LEFT JOIN (" + l.sql + ") AS " + l.alias + " ON " + l.alias + ".k = keys.k" : " CROSS JOIN (" + l.sql + ") AS " + l.alias); }).join("");
     var sql = "SELECT " + (g ? "keys.k AS " + q(g.col) + ", " : "") + exprs.map(function (e, i) { return e + " AS " + q(names[i]); }).join(", ") + " FROM " + base + joins + (g ? " ORDER BY keys.k" : "");
     var res = db.exec(sql);

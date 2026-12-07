@@ -171,8 +171,8 @@ var MS = (function () {
     { id: "ms_fri", day: "Fri", title: "CFO scorecard", type: "report", layer: "Power BI report",
       from: "Elaine Cho", role: "Chief Financial Officer",
       ask: "Build me one page I can read on my phone before the board meeting: the ED's Q3 margin, where walkouts are worst, and a per-hospital summary.",
-      spec: ["Page filter: Q3 2026 (calendar).", "A card showing Contribution Margin.", "A bar chart of LWBS Rate by facility_code.", "A table by facility_code with ED Visits, Net Revenue and Margin %."],
-      hints: ["Hospitals report on a fiscal year starting July 1, so calendar Q3 2026 is the same as fiscal FY27 Q1. Either filter works; FY27 Q3 does not.", "Tiles use the measures you defined Thursday."],
+      spec: ["Ship either deliverable.", "Dashboard: page filter Q3 2026 (calendar); a card showing Contribution Margin; a bar chart of LWBS Rate by facility_code; a table by facility_code with ED Visits, Net Revenue and Margin %.", "Or automation: an Activator alert that messages ED leadership when any hospital's LWBS Rate crosses a threshold, with a cooldown."],
+      hints: ["Elaine reads on her phone: the alert route means she never has to open the page unless something's wrong.", "Hospitals report on a fiscal year starting July 1, so calendar Q3 2026 is the same as fiscal FY27 Q1. Either filter works; FY27 Q3 does not.", "Tiles use the measures you defined Thursday."],
       read: function () { return "Scorecard published. Elaine sees HRMC's thin margin and high walkout rate on one screen."; } }
   ];
 
@@ -188,6 +188,46 @@ var MS = (function () {
   function installReferenceViews(db) {
     db.run(REF.vw_ed_visit.replace(/vw_ed_visit/g, "ref_vw_ed_visit"));
     db.run(REF.vw_ed_financials_at_close.replace("CREATE VIEW vw_ed_financials_at_close", "CREATE VIEW ref_vw_ed_financials_at_close").replace("FROM vw_ed_visit", "FROM ref_vw_ed_visit"));
+  }
+
+  /* ---------- row-level security: static roles on the semantic model ---------- */
+  var ROLES = {
+    everyone: { label: "Everyone (no RLS)", filters: [] },
+    hrmc_director: { label: "HRMC ED director", filters: [{ table: "dim_facility", col: "facility_code", value: "HRMC" }] },
+    bayv_director: { label: "BAYV ED director", filters: [{ table: "dim_facility", col: "facility_code", value: "BAYV" }] },
+    npt_director: { label: "NPT ED director", filters: [{ table: "dim_facility", col: "facility_code", value: "NPT" }] }
+  };
+
+  /* ---------- Activator alert (Friday's automation deliverable) ---------- */
+  var ALERT_START = JSON.stringify({
+    name: "",
+    object: "",
+    measure: "",
+    condition: { operator: ">", value: 0 },
+    window: "q3_2026",
+    action: { type: "", recipients: [] },
+    cooldown_hours: 0
+  }, null, 2);
+  var ALERT_PERFECT = JSON.stringify({
+    name: "ED walkouts above threshold",
+    object: "dim_facility[facility_code]",
+    measure: "LWBS Rate",
+    condition: { operator: ">", value: 0.03 },
+    window: "q3_2026",
+    action: { type: "teams", recipients: ["ed-leadership"] },
+    cooldown_hours: 24
+  }, null, 2);
+  var ALERT_RULES = [
+    { ok: function (a) { return typeof a.name === "string" && a.name.trim().length > 3; }, fail: "Give the alert a name people will recognize in Teams." },
+    { ok: function (a) { return a.object === "dim_facility[facility_code]"; }, fail: "object: alert per hospital, so use dim_facility[facility_code]. One alert for the whole chain hides which ED is in trouble." },
+    { ok: function (a) { return a.measure === "LWBS Rate"; }, fail: "measure: watch the walkout measure from Thursday, [LWBS Rate]." },
+    { ok: function (a) { return a.condition && a.condition.operator === ">" && typeof a.condition.value === "number" && a.condition.value >= 0.02 && a.condition.value <= 0.05; }, fail: "condition: LWBS Rate is a fraction. Trigger above a threshold between 0.02 (the national rate) and 0.05." },
+    { ok: function (a) { return a.action && ["teams", "email"].indexOf(a.action.type) >= 0 && Array.isArray(a.action.recipients) && a.action.recipients.length > 0; }, fail: "action: send a Teams message or email to at least one recipient." },
+    { ok: function (a) { return typeof a.cooldown_hours === "number" && a.cooldown_hours >= 1; }, fail: "cooldown_hours: at least 1, or a bad night pages leadership every refresh." }
+  ];
+  function fireAlert(db, measuresText, a) {
+    var res = evalMeasures(db, measuresText, [a.measure], "facility_code", a.window);
+    return res.values.map(function (r) { return { object: r[0], value: r[1], fired: r[1] !== null && (a.condition.operator === ">" ? r[1] > a.condition.value : r[1] < a.condition.value) }; });
   }
 
   /* ---------- graders ---------- */
@@ -226,9 +266,11 @@ var MS = (function () {
     }
   }
 
-  function evalMeasures(db, text, names, groupKey, filterKey) {
+  function evalMeasures(db, text, names, groupKey, filterKey, roleKey) {
     var defs = DAXr.parseMeasures(text);
-    return DAXr.evaluate(db, SEMANTIC, defs, names, GROUPS[groupKey || "facility_code"], (PAGE_FILTERS[filterKey || "q3_2026"] || PAGE_FILTERS.q3_2026).filters);
+    var filters = (PAGE_FILTERS[filterKey || "q3_2026"] || PAGE_FILTERS.q3_2026).filters;
+    var role = ROLES[roleKey || "everyone"] || ROLES.everyone;
+    return DAXr.evaluate(db, SEMANTIC, defs, names, GROUPS[groupKey || "facility_code"], filters, role.filters);
   }
 
   function gradeDax(db, text) {
@@ -267,7 +309,17 @@ var MS = (function () {
     { label: "A bar chart of LWBS Rate by facility_code", ok: function (r) { return r.tiles.some(function (t) { return t.visual === "bar" && t.group === "facility_code" && t.measures.indexOf("LWBS Rate") >= 0; }); } },
     { label: "A table by facility_code with ED Visits, Net Revenue and Margin %", ok: function (r) { return r.tiles.some(function (t) { return t.visual === "table" && t.group === "facility_code" && ["ED Visits", "Net Revenue", "Margin %"].every(function (m) { return t.measures.indexOf(m) >= 0; }); }); } }
   ];
+  function gradeAlert(db, text, measuresText) {
+    var a;
+    try { a = JSON.parse(text); } catch (e) { return result(false, "That isn't valid JSON: " + e.message); }
+    var fails = ALERT_RULES.filter(function (r) { return !r.ok(a); });
+    if (fails.length) return result(false, fails.map(function (r) { return r.fail; }).join("\n"));
+    var fired;
+    try { fired = fireAlert(db, measuresText || REF_MEASURES, a); } catch (e) { return result(false, "The alert couldn't evaluate: " + e.message); }
+    var r = result(true, "", [], 100); r.fired = fired; return r;
+  }
   function gradeReport(report) {
+    if (report.alert && report.alertPassed) return result(true, "", [], 100);
     var fails = REPORT_REQS.filter(function (r) { return !r.ok(report); });
     if (fails.length) return result(false, "Still missing:\n" + fails.map(function (r) { return "• " + r.label; }).join("\n"));
     var extra = report.tiles.length - 3, items = extra > 1 ? [{ rule: "Busy page", pts: -Math.min(15, (extra - 1) * 5), note: report.tiles.length + " tiles. Executives read three; cut the rest." }] : [];
@@ -290,6 +342,7 @@ var MS = (function () {
            REF_MEASURES: REF_MEASURES, REQUIRED_MEASURES: REQUIRED_MEASURES, PIPELINE_START: PIPELINE_START,
            PERFECT_REPORT: PERFECT_REPORT, WRONG_REPORT: WRONG_REPORT, REPORT_REQS: REPORT_REQS,
            ensureViews: ensureViews, installReferenceViews: installReferenceViews, viewSql: viewSql,
+           ROLES: ROLES, ALERT_START: ALERT_START, ALERT_PERFECT: ALERT_PERFECT, gradeAlert: gradeAlert, fireAlert: fireAlert,
            gradeConfig: gradeConfig, gradeView: gradeView, gradeDax: gradeDax, gradeReport: gradeReport, evalMeasures: evalMeasures, fmt: fmt };
 })();
 if (typeof module !== "undefined") module.exports = MS;
